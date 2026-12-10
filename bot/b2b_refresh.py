@@ -294,7 +294,8 @@ def refresh(slug: str, limit: int, *, clear_markers: bool = True) -> dict:
             out["reason"] = "paused"
             print("stop=paused", flush=True)
             return out
-    if slug == "lkq" and not probed_ok:
+    # One public probe before any WooCommerce paging. LKQ and Szekop both stop here when blocked.
+    if slug in {"lkq", "szekop"} and not probed_ok:
         found = _probe(slug)
         out["public"] = len(found.urls)
         if found.status == "blocked":
@@ -306,19 +307,8 @@ def refresh(slug: str, limit: int, *, clear_markers: bool = True) -> dict:
         out["cap"] = True
         out["reason"] = "cap"
         return out
-    cursor = _load_cursor(slug)
-    try:
-        batch, new_cursor = select_existing(slug, limit, cursor)
-    except RuntimeError as exc:
-        out["reason"] = "shop"
-        out["failed"] = 1
-        print("status=failed", flush=True)
-        return out
-    _save_cursor(slug, new_cursor)
-    if not batch:
-        out["exhausted"] = True
-        out["reason"] = "exhausted"
-        return out
+    # Log in first: a rejected login must not cost 25 heavy WooCommerce
+    # /products pages (or move the cursor) before the run stops.
     if clear_markers:
         _clear_login_markers(slug)
     try:
@@ -334,6 +324,19 @@ def refresh(slug: str, limit: int, *, clear_markers: bool = True) -> dict:
         out["reason"] = exc.kind
         return out
     out["login_ok"] = True
+    cursor = _load_cursor(slug)
+    try:
+        batch, new_cursor = select_existing(slug, limit, cursor)
+    except RuntimeError as exc:
+        out["reason"] = "shop"
+        out["failed"] = 1
+        print("status=failed", flush=True)
+        return out
+    _save_cursor(slug, new_cursor)
+    if not batch:
+        out["exhausted"] = True
+        out["reason"] = "exhausted"
+        return out
     from progress_report import Progress
     prog = Progress(slug, total=len(batch))
     updates: List[dict] = []
