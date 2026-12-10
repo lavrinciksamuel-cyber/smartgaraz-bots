@@ -274,6 +274,20 @@ def szekop_leaf_products(sup, leaf: str) -> List[str]:
     return out
 
 
+def _szekop_blocked() -> bool:
+    """One public robots.txt read with the bot user agent. No retries, no bypass."""
+    from public_pages import UA, discover_public
+    from suppliers.szekop import SzekopSupplier
+    import requests
+    session = requests.Session()
+    session.headers["User-Agent"] = UA
+    try:
+        found = discover_public(session, SzekopSupplier.base_url, limit=1)
+    except Exception:
+        return False  # network hiccup: let the normal path decide
+    return found.status == "blocked"
+
+
 def run_szekop(sh: Shard, deadline: float, skus: set) -> int:
     prepare_szekop_phase1()
     from suppliers import get_supplier
@@ -408,6 +422,13 @@ def main() -> int:
             "ok": True, "status": "ok", "new": 0, "seen": int(st.get("requests") or 0),
         }, ensure_ascii=False), flush=True)
         return 0
+    # Fail fast: when the supplier WAF blocks us, do not load the SKU list
+    # (HQ, or WooCommerce REST as fallback) just to stop afterwards.
+    if _szekop_blocked():
+        print("stop=blocked", flush=True)
+        job_summary("Szekop", status="failed", new=0, seen=0, blocked=1)
+        print('SG_RESULT {"ok": false, "status": "blocked", "new": 0, "seen": 0, "blocked": 1}', flush=True)
+        return 1
     try:
         skus = existing_skus()
         made = run_szekop(sh, deadline, skus)
