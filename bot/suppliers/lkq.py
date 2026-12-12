@@ -73,7 +73,11 @@ DEFAULT_PARTS_CATEGORY_URLS: list[str] = [
 def lkq_html_logged_in(html: str) -> bool:
     """True only when the page shows a signed-in marker."""
     body = (html or "").lower()
-    return ("logoff" in body) or ("odhlás" in body) or ("odhlas" in body)
+    if ("logoff" in body) or ("odhlás" in body) or ("odhlas" in body):
+        return True
+    # 2026-12: LKQ page for a signed-in user no longer says "odhlásiť" in the HTML;
+    # an anonymous page always carries the mobile login form (UserNameM / logonmobilenow).
+    return len(body) > 2000 and 'name="usernamem"' not in body and "logonmobilenow" not in body
 
 
 def _strip_html(text: str) -> str:
