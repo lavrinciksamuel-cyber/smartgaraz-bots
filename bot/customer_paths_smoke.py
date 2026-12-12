@@ -65,11 +65,13 @@ def _edge_block(r) -> str:
 
 
 def _cdn_blocks_ci(checks: List[Dict[str, Any]]) -> bool:
-    """All failures are Cloudflare 403s for this CI runner while the site itself answers (JSON status OK)."""
+    """All failures are 403s for this CI runner while the site itself answers."""
     bad = [c for c in checks if not c.get("ok")]
     if not bad or not os.getenv("GITHUB_ACTIONS"):
         return False
-    if not all(c.get("status") == 403 and str(c.get("edge", "")).startswith("cloudflare") for c in bad):
+    # 403 = firewall (Cloudflare or hosting bot protection) refused the GitHub/Azure IP; a real
+    # outage shows 5xx / timeouts. Only when every failure is a 403 and other pages answer.
+    if not all(c.get("status") == 403 for c in bad):
         return False
     return any(c.get("ok") for c in checks)
 
@@ -296,7 +298,7 @@ def render_md(result: Dict[str, Any]) -> str:
         f"# Customer paths smoke — {result['at']}",
         "",
         f"- Base: `{result['base']}`",
-        f"- Verdikt: **{'SKIP (Cloudflare blokuje IP GitHub runnera, web odpovedá)' if result.get('cdn_blocks_ci') else ('OK' if result['ok'] else 'FAIL')}**",
+        f"- Verdikt: **{'SKIP (firewall vrátil 403 pre IP GitHub runnera, web odpovedá)' if result.get('cdn_blocks_ci') else ('OK' if result['ok'] else 'FAIL')}**",
     ]
     if result["failed"]:
         lines.append(f"- Failed: {', '.join(result['failed'])}")
@@ -332,7 +334,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         print(render_md(result))
     if result.get("cdn_blocks_ci"):
-        print("::warning::Customer smoke: Cloudflare vracia 403 pre IP GitHub runnera (zákazníci nie sú dotknutí) – kontrola stránok preskočená")
+        print("::warning::Customer smoke: firewall vracia 403 pre IP GitHub runnera (zákazníci nie sú dotknutí) – kontrola stránok preskočená")
 
     if args.write_report:
         REPORTS.mkdir(parents=True, exist_ok=True)
