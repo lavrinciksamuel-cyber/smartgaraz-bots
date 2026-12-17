@@ -1,0 +1,79 @@
+name: Q-Parts import (koncepty)
+run-name: "Q-Parts import (limit ${{ inputs.limit || '1500' }})"
+
+# Q-Parts (q-parts.sk): len vlastny sortiment Q-Parts (chemia, oleje, baterie, naradie, prislusenstvo...),
+# bez TecDoc katalogu dielov, bez pouzitia vo vozidlach/OE/kriterii a bez TecDoc fotiek (rozhodnutie 17.12.2026).
+# Nove produkty = koncepty; zverejni ich len publish/promote kontrola. Ceny existujucich produktov sa nemenia.
+# Tempo podla robots.txt: 10 s medzi poziadavkami. Kurzor kategorii v cache -> beh pokracuje.
+
+on:
+  schedule:
+    - cron: "15 1,7,13,19 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max novych produktov v behu"
+        required: false
+        default: "1500"
+      skip_publish:
+        description: "1 = nechat vsetko ako koncepty (kontrolna davka)"
+        required: false
+        default: "0"
+      max_leaves:
+        description: "Max kategorii v behu (0 = podla limitu/casu)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supplier-import-qparts
+  cancel-in-progress: false
+
+env:
+  SG_PUBLIC_LOGS: "1"
+  PYTHONPATH: ${{ github.workspace }}/bot/public_ci
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: bot/requirements.txt
+      - name: Restore Q-Parts cursor
+        uses: actions/cache/restore@v4
+        with:
+          path: bot/data/qparts_cursor.json
+          key: qparts-cursor-${{ github.run_id }}
+          restore-keys: qparts-cursor-
+      - name: Install deps
+        run: pip install -r bot/requirements.txt
+      - name: Import
+        env:
+          WC_URL: ${{ secrets.WC_URL }}
+          WC_CONSUMER_KEY: ${{ secrets.WC_CONSUMER_KEY }}
+          WC_CONSUMER_SECRET: ${{ secrets.WC_CONSUMER_SECRET }}
+          HQ_SYNC_TOKEN: ${{ secrets.HQ_SYNC_TOKEN }}
+          HQ_URL: ${{ secrets.HQ_URL }}
+          IMPORT_IN_STOCK: "1"
+          AI_MODE: cheap
+          SG_IMPORT_BUDGET_S: "16200"
+          SG_SKIP_PUBLISH: ${{ inputs.skip_publish || '0' }}
+          SG_QP_MAX_LEAVES: ${{ inputs.max_leaves || '0' }}
+          QPARTS_DELAY: "10"
+        run: |
+          LIM="${{ inputs.limit || '1500' }}"
+          export SG_CRAWL_CAP="$LIM"
+          python bot/supplier_import.py --supplier qparts --mode full --limit "$LIM"
+      - name: Save Q-Parts cursor
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: bot/data/qparts_cursor.json
+          key: qparts-cursor-${{ github.run_id }}

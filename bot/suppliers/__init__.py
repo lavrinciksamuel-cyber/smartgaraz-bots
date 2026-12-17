@@ -26,6 +26,7 @@ from .efautoparts import EfautopartsSupplier
 from .linkentry import LinkentrySupplier
 from .jlm import JlmSupplier
 from .ideo import IdeoSupplier
+from .qparts import QpartsSupplier
 
 
 def _creds(prefix: str) -> Dict[str, str]:
@@ -118,6 +119,8 @@ def get_supplier(name: str, base_url: Optional[str] = None, category_url: Option
         return LinkentrySupplier(http=http_slow, credentials=creds)
     if key in ("ideo", "ideo.sk"):
         return IdeoSupplier(http=http, credentials=_creds("IDEO"))
+    if key in ("qparts", "q-parts", "q-parts.sk"):
+        return QpartsSupplier(http=http, credentials={})
     if key in ("generic", "any", "custom") or base_url:
         return GenericSupplier(
             base_url=base_url or os.getenv("GENERIC_BASE_URL", ""),
@@ -141,5 +144,6 @@ AVAILABLE_SUPPLIERS = (
     "efautoparts",
     "linkentry",
     "ideo",
+    "qparts",
     "generic",
 )

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       supplier:
-        description: "lkq | wurth | szekop | pro-tec | jlm | metabond | ptak-mopar | ideo"
+        description: "lkq | wurth | szekop | pro-tec | jlm | metabond | ptak-mopar | ideo | qparts"
         required: true
       mode:
         description: "full | prices"
