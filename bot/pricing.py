@@ -375,7 +375,11 @@ def calculate_retail(
     category: str = "",
     retail_hint: Optional[float] = None,
 ) -> PricingResult:
-    if supplier and is_mopar_source(source=supplier, brand=brand, name=name):
+    _qparts = str(supplier or "").strip().lower() == "qparts"
+    if _qparts:
+        # Q-Parts: verejná cena s DPH → vždy štandardná marža; značka (Würth, Mopar…) v názve nemení vzorec.
+        name, brand = "", ""
+    if supplier and not _qparts and is_mopar_source(source=supplier, brand=brand, name=name):
         return _enforce_min_profit(
             calculate_retail_mopar(cost),
             cost_with_vat_for(cost, supplier, name, brand),

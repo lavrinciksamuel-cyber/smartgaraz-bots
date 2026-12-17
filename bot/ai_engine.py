@@ -1556,7 +1556,8 @@ def _upload_image_via_bridge(image_bytes: bytes, filename: str, config: "Config"
             resp = requests.post(url, params={"filename": filename},
                                  headers={"X-SG-Consumer-Key": config.wc_consumer_key,
                                           "X-SG-Consumer-Secret": config.wc_consumer_secret,
-                                          "Content-Type": "image/jpeg"},
+                                          "Content-Type": "image/jpeg",
+                                          "User-Agent": "smartgaraz-bot"},
                                  data=image_bytes, timeout=config.request_timeout, verify=False)
             if resp.status_code in (429, 502, 503, 504):
                 continue
@@ -1586,6 +1587,7 @@ def _upload_image_via_bridge_once(image_bytes: bytes, filename: str, config: "Co
                 "X-SG-Consumer-Key": config.wc_consumer_key,
                 "X-SG-Consumer-Secret": config.wc_consumer_secret,
                 "Content-Type": "image/jpeg",
+                "User-Agent": "smartgaraz-bot",
             },
             data=image_bytes,
             timeout=config.request_timeout,
