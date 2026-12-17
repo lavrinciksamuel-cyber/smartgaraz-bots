@@ -1,5 +1,5 @@
 name: Q-Parts import (koncepty)
-run-name: "Q-Parts import (limit ${{ inputs.limit || '30' }})"
+run-name: "Q-Parts import (limit ${{ inputs.limit || '1500' }})"
 
 # Q-Parts (q-parts.sk): len vlastny sortiment Q-Parts (chemia, oleje, baterie, naradie, prislusenstvo...),
 # bez TecDoc katalogu dielov, bez pouzitia vo vozidlach/OE/kriterii a bez TecDoc fotiek (rozhodnutie 17.12.2026).
@@ -8,17 +8,17 @@ run-name: "Q-Parts import (limit ${{ inputs.limit || '30' }})"
 
 on:
   schedule:
-    - cron: "15 1,7,13,19 * * *"  # prvá kontrolná dávka: default 30 ks, koncepty
+    - cron: "15 1,7,13,19 * * *"  # 4x denne, plny beh (limit 1500, zverejnuje hotove)
   workflow_dispatch:
     inputs:
       limit:
-        description: "Max novych produktov v behu (plny beh = 1500, az po schvaleni)"
+        description: "Max novych produktov v behu"
         required: false
-        default: "30"
+        default: "1500"
       skip_publish:
-        description: "1 = nechat vsetko ako koncepty (kontrolna davka); 0 az po schvaleni nakupnych cien"
+        description: "1 = nechat vsetko ako koncepty (kontrolna davka), 0 = zverejnit hotove"
         required: false
-        default: "1"
+        default: "0"
       max_leaves:
         description: "Max kategorii v behu (0 = podla limitu/casu)"
         required: false
@@ -64,11 +64,11 @@ jobs:
           IMPORT_IN_STOCK: "1"
           AI_MODE: cheap
           SG_IMPORT_BUDGET_S: "16200"
-          SG_SKIP_PUBLISH: ${{ inputs.skip_publish || '1' }}
+          SG_SKIP_PUBLISH: ${{ inputs.skip_publish || '0' }}
           SG_QP_MAX_LEAVES: ${{ inputs.max_leaves || '0' }}
           QPARTS_DELAY: "10"
         run: |
-          LIM="${{ inputs.limit || '30' }}"
+          LIM="${{ inputs.limit || '1500' }}"
           export SG_CRAWL_CAP="$LIM"
           python bot/supplier_import.py --supplier qparts --mode full --limit "$LIM"
       - name: Save Q-Parts cursor

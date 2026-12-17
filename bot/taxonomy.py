@@ -1459,6 +1459,11 @@ def _strip_category_echo(text: str) -> str:
 
 def match_keyword_category(raw_data: dict) -> Optional[List[str]]:
     """Match na name/sku/brand NAJPRV — description často obsahuje šum."""
+    # Q-Parts: kategória podľa TYPU produktu (prísada/čistič/kozmetika), nie podľa značky.
+    if str(raw_data.get("source") or "").lower() == "qparts":
+        from qparts_categories import qparts_category
+        _qp = qparts_category(str(raw_data.get("name") or ""), str(raw_data.get("brand") or ""))
+        return sanitize_category_path(_qp) if _qp else None
     # Viskozita oleja má prioritu pred generickým „engine oil“
     vis = match_oil_viscosity(raw_data)
     if vis:

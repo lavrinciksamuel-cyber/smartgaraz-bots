@@ -134,7 +134,11 @@ def qa_reasons(p: dict, max_price: float, require_in_stock: bool = True) -> list
             )
         )
     )
-    if 0 < price < 4.0 and not small_retail:
+    _qp_ok = (
+        str(meta.get("_supplier_source") or "").strip().lower() == "qparts"
+        and cost_f is not None and cost_f > 0 and price >= cost_f + 1.49
+    )
+    if 0 < price < 4.0 and not small_retail and not _qp_ok:
         reasons.append("price_too_low")
     elif small_retail and 0 < price < 0.35:
         reasons.append("price_too_low")
@@ -204,8 +208,9 @@ def qa_reasons(p: dict, max_price: float, require_in_stock: bool = True) -> list
     try:
         from taxonomy import match_keyword_category
 
+        _src = str(meta.get("_supplier_source") or "").strip().lower()
         expected = match_keyword_category(
-            {"name": name, "sku": sku, "brand": "", "description": ""}
+            {"name": name, "sku": sku, "brand": "", "description": "", "source": "qparts" if _src == "qparts" else ""}
         )
         cat_names = {(c.get("name") or "").replace("&amp;", "&") for c in cats}
         # Stačí zhoda ľubovoľného uzla v ceste (leaf 5W-30 vs WC „Motorové oleje“)
