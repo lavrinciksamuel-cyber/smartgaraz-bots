@@ -28,9 +28,10 @@ SUPPLIERS = {
     "metabond": ("metabond", "metabond", False),
     "ptak-mopar": ("generic", "", False),
     "ideo": ("ideo", "ideo.sk", True),
+    "qparts": ("qparts", "", False),  # ceny existujúcich sa nemenia (len nové koncepty)
 }
 ENV_PREFIX = {"lkq": "LKQ", "wurth": "WURTH", "szekop": "SZEKOP", "pro-tec": "PROTEC",
-              "jlm": "JLM", "metabond": "METABOND", "ptak-mopar": "GENERIC", "ideo": "IDEO"}
+              "jlm": "JLM", "metabond": "METABOND", "ptak-mopar": "GENERIC", "ideo": "IDEO", "qparts": "QPARTS"}
 BUDGET_S = int(os.environ.get("SG_IMPORT_BUDGET_S", str(int(4.5 * 3600))))
 
 
@@ -225,7 +226,7 @@ def new_ids(max_id_before: int) -> list:
     return ids
 
 
-KNOWN_SOURCES = {"lkq", "wurth", "szekop", "pro-tec", "jlm", "metabond", "ideo"}
+KNOWN_SOURCES = {"lkq", "wurth", "szekop", "pro-tec", "jlm", "metabond", "ideo", "qparts"}
 
 
 def new_by_source(max_id_before: int) -> dict:
@@ -463,7 +464,8 @@ def main() -> int:
                 break
 
     pub = {}
-    if a.mode == "full" and not (slug == "lkq" and os.path.exists("/tmp/sg_lkq_login_failed")):
+    # SG_SKIP_PUBLISH=1: nové produkty ostanú konceptmi (prvá kontrolná dávka nového dodávateľa).
+    if a.mode == "full" and os.environ.get("SG_SKIP_PUBLISH") != "1" and not (slug == "lkq" and os.path.exists("/tmp/sg_lkq_login_failed")):
         src = {"pro-tec": "pro-tec", "ptak-mopar": "generic"}.get(slug, slug)
         _, pout = run([py, str(ROOT / "publish_ready_drafts.py"), "--limit", "0", "--supplier", src, "--sleep", "0.1",
                        "--min-id", str(max_id_before + 1)], env)
