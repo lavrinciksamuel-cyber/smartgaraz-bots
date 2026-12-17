@@ -58,7 +58,7 @@ class QpartsSupplier(BaseSupplier):
         except Exception:
             pass
         self.stats: Dict[str, int] = {"leaves": 0, "items": 0, "tecdoc_skip": 0, "repas_skip": 0, "no_price": 0,
-                                      "tecdoc_img_dropped": 0}
+                                      "tecdoc_img_dropped": 0, "dup_skip": 0}
 
     # ------------------------------------------------------------ cursor
     @staticmethod
@@ -175,8 +175,15 @@ class QpartsSupplier(BaseSupplier):
         n = 0
         max_leaves = int(os.getenv("SG_QP_MAX_LEAVES", "0") or 0)
         done_leaves = 0
+        seen: set = set()  # ten isty produkt je v Q-Parts vo viacerych kategoriach -> len raz za beh
         while i < len(leaves):
-            items = self.parse_listing(leaves[i])
+            items = []
+            for p in self.parse_listing(leaves[i]):
+                if p.sku in seen:
+                    self.stats["dup_skip"] += 1
+                    continue
+                seen.add(p.sku)
+                items.append(p)
             self.stats["leaves"] += 1
             done_leaves += 1
             remaining = (limit - n) if limit else None

@@ -12,13 +12,13 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Max novych produktov v behu"
+        description: "Max novych produktov v behu (plny beh = 1500, az po schvaleni)"
         required: false
-        default: "1500"
+        default: "30"
       skip_publish:
-        description: "1 = nechat vsetko ako koncepty (kontrolna davka)"
+        description: "1 = nechat vsetko ako koncepty (kontrolna davka); 0 az po schvaleni nakupnych cien"
         required: false
-        default: "0"
+        default: "1"
       max_leaves:
         description: "Max kategorii v behu (0 = podla limitu/casu)"
         required: false
