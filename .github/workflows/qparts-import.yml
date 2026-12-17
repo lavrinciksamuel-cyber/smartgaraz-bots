@@ -1,5 +1,5 @@
 name: Q-Parts import (koncepty)
-run-name: "Q-Parts import (limit ${{ inputs.limit || '1500' }})"
+run-name: "Q-Parts import (limit ${{ inputs.limit || '30' }})"
 
 # Q-Parts (q-parts.sk): len vlastny sortiment Q-Parts (chemia, oleje, baterie, naradie, prislusenstvo...),
 # bez TecDoc katalogu dielov, bez pouzitia vo vozidlach/OE/kriterii a bez TecDoc fotiek (rozhodnutie 17.12.2026).
@@ -8,7 +8,7 @@ run-name: "Q-Parts import (limit ${{ inputs.limit || '1500' }})"
 
 on:
   schedule:
-    - cron: "15 1,7,13,19 * * *"
+    - cron: "15 1,7,13,19 * * *"  # prvá kontrolná dávka: default 30 ks, koncepty
   workflow_dispatch:
     inputs:
       limit:
@@ -64,11 +64,11 @@ jobs:
           IMPORT_IN_STOCK: "1"
           AI_MODE: cheap
           SG_IMPORT_BUDGET_S: "16200"
-          SG_SKIP_PUBLISH: ${{ inputs.skip_publish || '0' }}
+          SG_SKIP_PUBLISH: ${{ inputs.skip_publish || '1' }}
           SG_QP_MAX_LEAVES: ${{ inputs.max_leaves || '0' }}
           QPARTS_DELAY: "10"
         run: |
-          LIM="${{ inputs.limit || '1500' }}"
+          LIM="${{ inputs.limit || '30' }}"
           export SG_CRAWL_CAP="$LIM"
           python bot/supplier_import.py --supplier qparts --mode full --limit "$LIM"
       - name: Save Q-Parts cursor
