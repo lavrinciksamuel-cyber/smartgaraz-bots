@@ -63,6 +63,122 @@ def host_of(url: str) -> str:
     return (urlparse(raw).hostname or "").lower().rstrip(".")
 
 
+# TecDoc / TecAlliance nie je naša fotka. Príklad: digital-assets.tecalliance.services.
+_TECDOC_MEDIA_RE = re.compile(r"tecalliance|tec[\-_]?doc|tec[\-_]?alliance", re.I)
+_PLACEHOLDER_HINTS = (
+    "placeholder",
+    "no-image",
+    "noimage",
+    "coming-soon",
+    "woocommerce-placeholder",
+    "default-image",
+    "emptyimage",
+    "smartgaraz-placeholders",
+    "smartgaraz-repair",
+)
+HOLD_NO_OWN_PHOTO = "chýba vlastná fotka"
+HOLD_TECDOC_PHOTO = "len fotka z TecDocu"
+
+
+def is_tecdoc_media_url(url: str) -> bool:
+    """True ak URL fotky ide z TecDocu / TecAlliance (nič z toho nesmie na web)."""
+    return bool(_TECDOC_MEDIA_RE.search(url or ""))
+
+
+def is_placeholder_image_url(url: str) -> bool:
+    low = (url or "").lower()
+    if not low.strip():
+        return True
+    return any(hint in low for hint in _PLACEHOLDER_HINTS)
+
+
+def is_rehosted_copy(url: str) -> bool:
+    """Súbor už leží v našej médiotéke (nie u dodávateľa)."""
+    low = (url or "").lower()
+    return "smartgaraz.sk" in low or "/wp-content/uploads/" in low
+
+
+def image_src(img: Any) -> str:
+    if isinstance(img, str):
+        return img.strip()
+    if isinstance(img, dict):
+        return str(img.get("src") or img.get("url") or "").strip()
+    return ""
+
+
+def product_image_meta(product: Optional[dict], meta: Optional[dict] = None) -> dict:
+    if meta is not None:
+        return meta
+    return {
+        m.get("key"): m.get("value")
+        for m in ((product or {}).get("meta_data") or [])
+        if isinstance(m, dict)
+    }
+
+
+def provenance_is_tecdoc(meta: Optional[dict]) -> bool:
+    """Zaznamenaný pôvod fotky je TecDoc, aj keď súbor už leží u nás."""
+    original = str((meta or {}).get("_sg_image_original_url") or "")
+    source = str((meta or {}).get("_sg_image_source") or "")
+    if is_tecdoc_media_url(original) or is_tecdoc_media_url(source):
+        return True
+    src = source.strip().lower()
+    return src in {"tecdoc", "tecalliance", "tecdoc_b2b", "tecalliance_b2b"}
+
+
+def _image_is_own(src: str, meta: dict) -> bool:
+    if not src or is_placeholder_image_url(src) or is_tecdoc_media_url(src):
+        return False
+    # Rehost súboru, ktorého originál je TecDoc, nie je vlastná fotka produktu.
+    if provenance_is_tecdoc(meta) and is_rehosted_copy(src):
+        return False
+    return True
+
+
+def own_photo_hold_reason(product: Optional[dict], meta: Optional[dict] = None) -> Optional[str]:
+    """None = produkt má vlastnú fotku. Inak dôvod do meta ``_sg_hold_reason`` (HQ).
+
+    Vlastná fotka je súbor produktu, ktorý nie je placeholder a nie je z TecDocu
+    ani TecAlliance. Samotná fotka z ``tecalliance.services`` produkt nezverejní.
+    """
+    info = product_image_meta(product, meta)
+    srcs = [image_src(img) for img in ((product or {}).get("images") or [])]
+    srcs = [src for src in srcs if src]
+    if any(_image_is_own(src, info) for src in srcs):
+        return None
+    if any(is_tecdoc_media_url(src) for src in srcs) or provenance_is_tecdoc(info):
+        return HOLD_TECDOC_PHOTO
+    return HOLD_NO_OWN_PHOTO
+
+
+def gallery_without_tecdoc(product: Optional[dict], meta: Optional[dict] = None) -> Optional[List[dict]]:
+    """Galéria bez TecDoc súborov pre zápis pri zverejnení.
+
+    None = galériu nemeň (nič TecDoc tam nie je, alebo by po zmazaní nezostala
+    žiadna fotka — vtedy sa produkt nezverejňuje a galéria ostáva na koncepte).
+    """
+    info = product_image_meta(product, meta)
+    images = (product or {}).get("images") or []
+    if not images:
+        return None
+    proven = provenance_is_tecdoc(info)
+    kept: List[dict] = []
+    dropped = False
+    for img in images:
+        src = image_src(img)
+        drop = bool(src) and (is_tecdoc_media_url(src) or (proven and is_rehosted_copy(src)))
+        if drop:
+            dropped = True
+            continue
+        if isinstance(img, dict) and img.get("id"):
+            kept.append({"id": int(img["id"])})
+        elif src:
+            kept.append({"src": src})
+    if not dropped or not kept:
+        return None
+    return kept
+
+
 def wurth_media_allowed() -> bool:
     """True len pri explicitnom súhlase na rehost Würth médií (env)."""
     return os.getenv("WURTH_MEDIA_OK", "").strip().lower() in (
@@ -102,6 +218,8 @@ def infer_image_source(url: str, supplier_source: str = "") -> str:
     """Krátky kód pôvodu pre `_sg_image_source`."""
     host = host_of(url)
     src = (supplier_source or "").strip().lower()
+    if is_tecdoc_media_url(url):
+        return "tecdoc"
     if "smartgaraz.sk" in host or "/wp-content/uploads/" in (url or "").lower():
         return "smartgaraz_media"
     if any(h in host for h in ("lkq.", "autokelly")) or src == "lkq":
@@ -141,6 +259,9 @@ def filter_usable_supplier_images(
         if u.startswith("/") or "://" not in u:
             continue
         if "emptyimage" in low or low.endswith("emptyimage_s.gif"):
+            continue
+        # TecDoc / TecAlliance sa nesmie rehostovať ani dostať na web.
+        if is_tecdoc_media_url(u):
             continue
         title = titles[i] if i < len(titles) else ""
         if looks_like_supplier_watermark(u, title):

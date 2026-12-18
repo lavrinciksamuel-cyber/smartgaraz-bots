@@ -1,9 +1,11 @@
 name: Promote drafts (zverejni hotové koncepty)
-# Každé 4 h prejde všetky koncepty a zverejní tie, ktoré spĺňajú pravidlá kvality
+# Každú hodinu prejde koncepty a zverejní tie, ktoré spĺňajú pravidlá kvality
 # (konkrétna a sediaca kategória, OE číslo pri hlavných dieloch, cena > 0, slovenský
-# názov, stav skladu). Fotky nie sú podmienka. Pri zverejnení overí nákup (prítomný,
-# rozumný), predaj ≥ nákup s DPH × 1,20 (TSS/ideo +30 %) – inak cenu zdvihne na floor –
-# a dostupnosť (Skladom v SR / Sklad v EÚ / Nedostupné). Držané dostanú meta _sg_hold_reason.
+# názov, stav skladu, vlastná fotka produktu). Fotka z TecDocu / TecAlliance
+# (tecalliance.services) sa nepočíta a na web sa nedostane. Pri zverejnení overí
+# nákup (prítomný, rozumný), predaj ≥ nákup s DPH × 1,20 (TSS/ideo +30 %) – inak
+# cenu zdvihne na floor – a dostupnosť (Skladom v SR / Sklad v EÚ / Nedostupné).
+# Držané dostanú meta _sg_hold_reason.
 on:
   workflow_dispatch:
     inputs:

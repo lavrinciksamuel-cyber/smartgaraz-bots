@@ -1269,6 +1269,11 @@ def _publish_fitment_drafts(limit: int = 40) -> int:
     if not (wc and key and secret):
         return 0
     auth = HTTPBasicAuth(key, secret)
+    try:
+        from media_licensing import gallery_without_tecdoc, own_photo_hold_reason
+    except Exception:
+        gallery_without_tecdoc = None
+        own_photo_hold_reason = None
     published = 0
     # draft + private (re-import niekedy nechá private na existujúcom SKU)
     for status in ("draft", "private"):
@@ -1295,12 +1300,30 @@ def _publish_fitment_drafts(limit: int = 40) -> int:
                 continue
             if not (product.get("price") or product.get("regular_price")):
                 continue
-            if not product.get("images") or not product.get("sku") or not product.get("categories"):
+            if not product.get("sku") or not product.get("categories"):
                 continue
+            photo = own_photo_hold_reason(product, meta) if own_photo_hold_reason else "chýba vlastná fotka"
+            if photo:
+                if str(meta.get("_sg_hold_reason") or "") != photo:
+                    try:
+                        requests.put(
+                            f"{wc}/wp-json/wc/v3/products/{product['id']}",
+                            auth=auth,
+                            json={"meta_data": [{"key": "_sg_hold_reason", "value": photo}]},
+                            timeout=60,
+                        )
+                    except Exception:
+                        LOGGER.warning("hold reason #%s sa nezapísal", product.get("id"))
+                continue
+            body: Dict[str, Any] = {"status": "publish"}
+            if gallery_without_tecdoc:
+                kept = gallery_without_tecdoc(product, meta)
+                if kept is not None:
+                    body["images"] = kept
             put = requests.put(
                 f"{wc}/wp-json/wc/v3/products/{product['id']}",
                 auth=auth,
-                json={"status": "publish"},
+                json=body,
                 timeout=60,
             )
             if put.ok and put.json().get("status") == "publish":

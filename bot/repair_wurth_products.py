@@ -447,6 +447,21 @@ def plan(p: Dict[str, Any], brand_id: Optional[int], ref: Refetcher, force: bool
             upd["sale_price"] = ""
         meta += pu["meta_data"]
         stats["repriced_floor"] = 1
+    # Koncept bez vlastnej fotky (ani len s TecDoc fotkou) sa znova nezverejní.
+    if upd.get("status") == "publish" and p.get("status") != "publish":
+        from media_licensing import gallery_without_tecdoc, own_photo_hold_reason
+
+        photo = own_photo_hold_reason(p, m)
+        if photo:
+            upd["status"] = "draft"
+            meta = [row for row in meta if row.get("key") not in ("_sg_hold_reason", "_sg_prev_status")]
+            meta.append({"key": "_sg_hold_reason", "value": photo})
+            stats.pop("republished", None)
+            stats["held_no_own_photo"] = 1
+        else:
+            kept = gallery_without_tecdoc(p, m)
+            if kept is not None:
+                upd["images"] = kept
     upd["meta_data"] = meta
     upd["_stats"] = stats
     return upd

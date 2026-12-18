@@ -87,7 +87,6 @@ def qa_reasons(p: dict, max_price: float, require_in_stock: bool = True) -> list
         price = float(p.get("regular_price") or p.get("price") or 0)
     except (TypeError, ValueError):
         price = 0.0
-    imgs = p.get("images") or []
     cats = p.get("categories") or []
     desc = (p.get("description") or "") + (p.get("short_description") or "")
     sku = (p.get("sku") or "").strip()
@@ -182,8 +181,14 @@ def qa_reasons(p: dict, max_price: float, require_in_stock: bool = True) -> list
         reasons.append("price_high")
     if BULK_RE.search(name):
         reasons.append("bulk_pack")
-    if not imgs:
-        reasons.append("no_image")
+    try:
+        from media_licensing import own_photo_hold_reason
+
+        photo = own_photo_hold_reason(p, meta)
+        if photo:
+            reasons.append(photo)
+    except Exception:
+        reasons.append("chýba vlastná fotka")
     if not cats:
         reasons.append("no_cat")
     if len(name.strip()) < 8:
@@ -394,6 +399,17 @@ def main() -> int:
                     )
                 except Exception:
                     pass
+            photo_reason = next((r for r in rs if r in ("chýba vlastná fotka", "len fotka z TecDocu")), "")
+            if photo_reason and not args.dry_run and meta.get("_sg_hold_reason") != photo_reason:
+                try:
+                    session.put(
+                        f"{url}/wp-json/wc/v3/products/{int(p['id'])}",
+                        auth=auth,
+                        json={"meta_data": [{"key": "_sg_hold_reason", "value": photo_reason}]},
+                        timeout=40,
+                    )
+                except Exception:
+                    pass
             prog.set(done=index, ok=len(ready), changed=0, errors=sum(reject.values()), total=len(drafts))
             continue
         ready.append(p)
@@ -405,12 +421,24 @@ def main() -> int:
     if args.limit > 0:
         ready = ready[: args.limit]
 
+    def publish_body(p: dict) -> dict:
+        body = {"id": int(p["id"]), "status": "publish"}
+        try:
+            from media_licensing import gallery_without_tecdoc
+
+            kept = gallery_without_tecdoc(p)
+            if kept is not None:
+                body["images"] = kept
+        except Exception:
+            LOG.warning("TecDoc galéria #%s sa nepodarila oddeliť", p.get("id"))
+        return body
+
     ok = fail = 0
     # WC batch update po ≤25 — menej round-tripov než PUT/ks
     if not args.dry_run and ready:
         for i in range(0, len(ready), 25):
             chunk = ready[i : i + 25]
-            payload = {"update": [{"id": int(p["id"]), "status": "publish"} for p in chunk]}
+            payload = {"update": [publish_body(p) for p in chunk]}
             for p in chunk:
                 LOG.info(
                     "PUB #%s %s | %s€",
@@ -436,7 +464,7 @@ def main() -> int:
                     rr = session.put(
                         f"{url}/wp-json/wc/v3/products/{pid}",
                         auth=auth,
-                        json={"status": "publish"},
+                        json={k: v for k, v in publish_body(p).items() if k != "id"},
                         timeout=60,
                     )
                     if rr.ok and (rr.json() or {}).get("status") == "publish":
