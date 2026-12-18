@@ -407,7 +407,7 @@ def iter_published_dump(url, auth, session):
             wait_if_slow()
             r = session.get(f"{url}/wp-json/wc/v3/products", auth=auth, timeout=120,
                             params={"status": "publish", "category": cid, "per_page": 100, "page": page,
-                                    "_fields": "id,name,sku,status,price,regular_price,categories,stock_status,meta_data"})
+                                    "_fields": "id,name,sku,status,price,regular_price,categories,stock_status,images,meta_data"})
             rows = r.json() if r.ok else []
             for p in rows:
                 yield p

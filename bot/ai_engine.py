@@ -88,8 +88,12 @@ from woocommerce import API as WooCommerceAPI
 from brands import detect_true_brand, conflicts_with_other_brand, is_distributor_brand
 from media_licensing import (
     filter_usable_supplier_images,
+    gallery_without_tecdoc,
+    is_rehosted_copy,
+    is_tecdoc_media_url,
     looks_like_supplier_watermark,
     merge_image_provenance_into_meta,
+    own_photo_hold_reason,
 )
 
 try:
@@ -3001,6 +3005,18 @@ def process_product_with_ai(
         LOGGER.exception("Hľadanie obrázka zlyhalo pre '%s'", name)
         report["warnings"].append(f"image_search_failed: {exc}")
 
+    # TecDoc / TecAlliance sa nesmie uložiť ani ako odložená fotka.
+    if deferred_image and is_tecdoc_media_url(deferred_image):
+        report.setdefault("warnings", []).append("tecdoc_image_dropped")
+        deferred_image = None
+    if image_url and (
+        is_tecdoc_media_url(image_url)
+        or (image_original_url and is_tecdoc_media_url(image_original_url) and is_rehosted_copy(image_url))
+    ):
+        report.setdefault("warnings", []).append("tecdoc_image_dropped")
+        image_url = None
+        image_original_url = None
+
     # ---- 4) Zostavenie WooCommerce payloadu (vrátane SEO/Merchant sync) --
     seo = content.get("seo_rank_math", {})
     ean = product_raw_data.get("ean", "")
@@ -3165,6 +3181,37 @@ def process_product_with_ai(
             meta_data = list(meta_data or []) + [
                 {"key": "_sg_hold_reason", "value": "Würth: overiť balenie (ks) a pôvod SK/DE pred predajom"}]
 
+    # Nové zverejnenie len s vlastnou fotkou. Už zverejnený produkt sa tu nestahuje.
+    already_public = (existing_wc or {}).get("status") == "publish"
+    if (
+        existing_wc is None
+        and product_raw_data.get("wc_product_id")
+        and product_raw_data.get("status") == "publish"
+    ):
+        already_public = True
+    if status == "publish" and not already_public:
+        if image_url:
+            photo_images = [{"src": image_url}]
+            photo_meta = {"_sg_image_original_url": image_original_url or ""}
+        else:
+            photo_images = list((existing_wc or {}).get("images") or [])
+            photo_meta = {
+                m.get("key"): m.get("value")
+                for m in ((existing_wc or {}).get("meta_data") or [])
+                if isinstance(m, dict) and m.get("key") in ("_sg_image_original_url", "_sg_image_source")
+            }
+        photo_reason = own_photo_hold_reason({"images": photo_images}, photo_meta)
+        if photo_reason:
+            status = "draft"
+            meta_data = list(meta_data or []) + [{"key": "_sg_hold_reason", "value": photo_reason}]
+            report.setdefault("warnings", []).append("no_own_photo_draft")
+        else:
+            kept = gallery_without_tecdoc({"images": photo_images}, photo_meta)
+            if kept is not None and not image_url:
+                # zmiešaná galéria na existujúcom koncepte — TecDoc súbory preč
+                image_url = None
+                report["_drop_tecdoc_gallery"] = kept
+
     payload: Dict[str, Any] = {
         "name": product_name_sk,
         "sku": product_raw_data.get("sku", ""),
@@ -3197,6 +3244,9 @@ def process_product_with_ai(
     _apply_pricing_and_stock(payload, product_raw_data, report)
     if image_url:
         payload["images"] = [{"src": image_url, "alt": seo.get("alt_text") or product_name_sk}]
+    elif report.get("_drop_tecdoc_gallery"):
+        payload["images"] = report.pop("_drop_tecdoc_gallery")
+    report.pop("_drop_tecdoc_gallery", None)
     if seo.get("tags"):
         payload["tags"] = [{"name": tag} for tag in seo["tags"]]
 

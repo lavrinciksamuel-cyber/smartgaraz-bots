@@ -11,8 +11,10 @@ Pravidlá (všetky musia platiť):
     ak po preklade ostanú české slová, produkt ostáva koncept;
   * stav skladu nastavený (Skladom v SR / Sklad v EÚ / Nedostupné = stock_status);
   * Würth len s overeným balením + pôvodom (rovnaké pravidlo ako publish_ready_drafts);
-  * TSS sa zverejňuje priamo pri splnení pravidiel; ručné zadržanie (_sg_manual_hold) sa rešpektuje.
-Fotky NIE sú podmienka (fáza 2).
+  * TSS sa zverejňuje priamo pri splnení pravidiel; ručné zadržanie (_sg_manual_hold) sa rešpektuje;
+  * vlastná fotka produktu. Placeholder ani fotka z TecDocu / TecAlliance
+    (tecalliance.services a podobné) sa nepočíta — produkt ostane koncept
+    s dôvodom v _sg_hold_reason. Pri zverejnení sa TecDoc súbory z galérie zhodia.
 
   python bot/promote_drafts.py --dry-run
   python bot/promote_drafts.py --batch 100
@@ -36,7 +38,7 @@ if str(ROOT) not in sys.path:
 
 LOG = logging.getLogger("promote_drafts")
 
-FIELDS = "id,name,sku,status,price,regular_price,sale_price,categories,stock_status,manage_stock,stock_quantity,meta_data"
+FIELDS = "id,name,sku,status,price,regular_price,sale_price,categories,stock_status,manage_stock,stock_quantity,images,meta_data"
 # Dump / fallback kategórie — produkt v nich = bez kategórie.
 GENERIC_CATS = {"auto chémia", "nezaradené", "uncategorized", "náhradné diely", "ostatné", "iné"}
 VALID_STOCK = {"instock", "outofstock", "onbackorder"}
@@ -180,6 +182,16 @@ def evaluate(p: dict) -> tuple[list[str], str | None]:
 
     if not sku:
         reasons.append("no_sku")
+
+    # Vlastná fotka je podmienka. TecDoc / TecAlliance sa ako fotka nepočíta.
+    try:
+        from media_licensing import own_photo_hold_reason
+
+        photo = own_photo_hold_reason(p, meta)
+        if photo:
+            reasons.append(photo)
+    except Exception:
+        reasons.append("chýba vlastná fotka")
     return reasons, new_name
 
 
@@ -387,6 +399,14 @@ def main() -> int:
             continue
         by_src[src] += 1
         upd = {"id": pid, "status": "publish", **fix}
+        try:
+            from media_licensing import gallery_without_tecdoc
+
+            kept = gallery_without_tecdoc(p, meta)
+            if kept is not None:
+                upd["images"] = kept
+        except Exception:
+            LOG.warning("TecDoc galéria #%s sa nepodarila oddeliť", pid)
         if meta.get("_sg_hold_reason"):
             upd.setdefault("meta_data", []).append({"key": "_sg_hold_reason", "value": ""})
         if new_name:
